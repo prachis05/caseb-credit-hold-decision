@@ -1,2 +1,8 @@
-README.backup.md
-Case_Study_B_AR_Collections_DSO 3.xlsx
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.env
+*.pyc
+.DS_Store
+
+~$*
