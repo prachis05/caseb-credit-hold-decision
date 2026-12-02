@@ -5,6 +5,7 @@ def transform_invoices(data):
     print(invoices)
 
     invoices = invoices.drop_duplicates().copy()
+    # pipeline removes exact duplicate rows
 
     for column in ["currency", "customer_id", "company_code", "doc_type"]:
         invoices[column] = invoices[column].astype("string").str.strip()
@@ -45,28 +46,33 @@ def transform_invoices(data):
     # I calculated due dates using payment terms from customer_master
 
     customers_terms = data["customer_master"][["customer_id", "payment_terms"]].copy()
+    #customer_terms contains customer_id alongside thier payment terms
 
     invoices = invoices.merge(
         customers_terms,
         on = "customer_id",
         how="left"
     )
+    # merge() jois two DataFrames, similar to a SQL Join
+    # so it performs left join on invoices and cutomer terms
+    #how="left" : Keep every invoice from the left Data Frame
     # Extracting payment dasy from payment terms
 
     invoices["payment_days"] = pd.to_numeric(
         invoices["payment_terms"]
-        .astype("string")
-        .str.extract(r"(\d+)", expand=False),
+        .astype("string") # converts payment terms col into pandas string data
+        .str.extract(r"(\d+)", expand=False), # uses regex to extract digits, expand=False ----> returns series instead of dataframe
         errors="coerce"
-    )
+    ) # because of last line missing or invalid values becomes NaN
+    # Extract payment days from payment terms
 
-    missing_due = invoices["due_date"].isna()
-
+    missing_due = invoices["due_date"].isna() # identify invoices with missing due dates. isna() returns a boolean series
+    # True/False value is stored in missing_due
     can_reconstruct = (
         missing_due
         & invoices["invoice_date"].notna()
         & invoices["payment_days"].notna()
-    )
+    ) # we can construct due date only if these conditions meet i.e -- > due data is missing, invoice data is available, payment days are availble 
 
     invoices.loc[can_reconstruct, "due_date"] = (
         invoices.loc[can_reconstruct, "invoice_date"]
@@ -74,7 +80,11 @@ def transform_invoices(data):
             invoices.loc[can_reconstruct, "payment_days"],
             unit="D"
         )
-    )
+    ) # Actual reconstruction happens here
+    # loc selects rows and col using labels and boolean conditions
+    # here it selects --> 1. only rows where can reconstruct is True , only the due_date col
+    # to_timedelta ---> converts payment days into time duration add paymetn duraction to the invoice date
+    # reconstructed due date is assigned to the original due date col
 
     invoices["due_date_source"] = "Original source"
     invoices.loc[
@@ -91,24 +101,27 @@ def transform_invoices(data):
     country_map = customer_master.set_index(
         "customer_id"
     )["country"]
+    # creating a country lookup
+    # set index makes customer_id as index
 
     invoices["customer_country"] = invoices["customer_id"].map(
         country_map
-    )
+    )# .map() looks each invoices customer_id in country_map and adds new col as customer_country
 
     invoices["customer_master_match"] = (
         invoices["customer_id"].isin(customer_master["customer_id"])
-    )
+    )#it checks whether each invoice customer id exists in customer master
 
     # Use issuing entity country for unmatched customers
     company_lookup = data["company_codes"].set_index("company_code")
-
+    # company_lookup 
     unmatched = ~invoices["customer_master_match"]
-
+    # identifying invoices whose customers are missing form the customer master
     invoices.loc[unmatched, "customer_country"] = (
         invoices.loc[unmatched, "company_code"]
         .map(company_lookup["country"])
-    )
+    ) # for unmatched customer it assigns issuing company's country as a provisional country value
+    
 
     invoices["country_source"] = "Customer Master"
     invoices.loc[
@@ -132,16 +145,17 @@ def transform_receipts(data, invoices):
     # Standardize text fields
     for column in ["currency", "receipt_id", "customer_id", "company_code"]:
         receipts[column] = (
-            receipts[column].astype("string").str.strip()
+            receipts[column].astype("string").str.strip() # converts value to string format and removes leading and trailing whitesapces
         )
 
-    receipts["currency"] = receipts["currency"].str.upper()
+    receipts["currency"] = receipts["currency"].str.upper() # converts currency code to uppercase
+
 
     # Convert receipt amounts to numeric
     receipts["amount_received"] = pd.to_numeric(
         receipts["amount_received"],
         errors="coerce"
-    )
+    ) 
 
     # Standardize applied invoice numbers
     def clean_invoice_number(value):
@@ -160,11 +174,11 @@ def transform_receipts(data, invoices):
     )
 
     # Identify receipts linked to invoices that do not exist
-    invoice_numbers = set(invoices["invoice_no"].dropna())
+    invoice_numbers = set(invoices["invoice_no"].dropna()) # selects invoice number form invoices 
 
     unmatched = (
-        receipts["applied_invoice_no"].notna()
-        & ~receipts["applied_invoice_no"].isin(invoice_numbers)
+        receipts["applied_invoice_no"].notna() # checks whether recipt has invoice no
+        & ~receipts["applied_invoice_no"].isin(invoice_numbers) # unmatcehd is true when the recipt has invoice number but that invoice number does not exist in invoice
     )
 
     receipts["receipt_status"] = "Applied"
@@ -178,6 +192,7 @@ def transform_receipts(data, invoices):
     ] = "Unmatched invoice reference"
 
     return receipts
+
 def transform_fx(data):
     fx = data["fx_rates"].copy()
 

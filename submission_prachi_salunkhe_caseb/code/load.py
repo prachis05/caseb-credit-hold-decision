@@ -1,8 +1,9 @@
 
 import os
+# reads env variables
 import pandas as pd
 from sqlalchemy import create_engine, text
-
+# creates a connection interface to mysql ; lets us execute SQL statements thorugh sqlalcehmy
 
 def get_database_engine():
     password = os.getenv("MYSQL_PASSWORD")
@@ -19,7 +20,13 @@ def get_database_engine():
     )
 
     return create_engine(connection_string)
-table_columns = {
+
+
+def load_data(cleaned_data):
+    engine = get_database_engine()
+
+    
+    table_columns = {
         "ar_invoices": [
             "invoice_no", "company_code", "customer_id",
             "invoice_date", "due_date", "currency",
@@ -45,12 +52,6 @@ table_columns = {
             "avg_rate", "rate_source"
         ]
     }
-
-def load_data(cleaned_data):
-    engine = get_database_engine()
-
-    # Only load columns that exist in the original MySQL tables
-    
 
     # Prepare and validate DataFrames before changing the database
     tables_to_load = {}
